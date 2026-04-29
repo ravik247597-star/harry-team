@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<title>Harry Fighter Jet - Ultimate Edition</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    background:black;
+    touch-action:none;
+    font-family:Arial,sans-serif;
+}
+
+canvas{
+    display:block;
+    background:black;
+}
+
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    color:white;
+    font-size:22px;
+    font-weight:bold;
+    z-index:10;
+    pointer-events:none;
+    text-shadow:0 0 10px black;
+}
+
+#credits{
+    position:absolute;
+    bottom:18px;
+    right:15px;
+    color:#00f2ff;
+    font-size:16px;
+    font-weight:bold;
+    z-index:10;
+}
+
+#dangerText{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    color:red;
+
+    font-size:42px;
+
+    font-weight:bold;
+
+    display:none;
+
+    z-index:50;
+
+    text-shadow:0 0 20px red;
+
+    animation:pulse 0.5s infinite alternate;
+}
+
+@keyframes pulse{
+
+    from{
+        transform:translate(-50%,-50%) scale(1);
+    }
+
+    to{
+        transform:translate(-50%,-50%) scale(1.08);
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+    Score: <span id="score">0</span> |
+    High Score: <span id="hScore">0</span>
+</div>
+
+<div id="credits">
+    Created by Harry
+</div>
+
+<div id="dangerText">
+    ⚠ DANGER ⚠
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas =
+document.getElementById("game");
+
+const ctx =
+canvas.getContext("2d");
+
+// ================= CANVAS =================
+
+function resizeCanvas(){
+
+    canvas.width =
+    window.innerWidth;
+
+    canvas.height =
+    window.innerHeight;
+}
+
+resizeCanvas();
+
+window.addEventListener(
+    "resize",
+    resizeCanvas
+);
+
+// ================= IMAGES =================
+
+const jetImg = new Image();
+
+jetImg.src =
+"https://i.supaimg.com/285f63ea-cc9a-489b-8d35-860d7a99ae58/58da2c25-5a6f-479e-9c78-afacbd3c688b.png";
+
+const bossImg = new Image();
+
+bossImg.src =
+"https://i.supaimg.com/285f63ea-cc9a-489b-8d35-860d7a99ae58/01e78d8a-e973-40a3-afa1-ad5febc61135.png";
+
+// ================= AUDIO =================
+
+const bgMusic = new Audio(
+"https://files.catbox.moe/msjnlx.mp3"
+);
+
+bgMusic.loop = true;
+
+bgMusic.volume = 1.0;
+
+bgMusic.preload = "auto";
+
+function startAudio(){
+
+    if(bgMusic.paused){
+
+        bgMusic.play().catch(()=>{});
+    }
+}
+
+window.addEventListener(
+    "click",
+    startAudio
+);
+
+window.addEventListener(
+    "touchstart",
+    startAudio
+);
+
+// ================= GAME VARIABLES =================
+
+// FIXED PLAYER SIZE
+let player = {
+
+    x: canvas.width / 2,
+
+    y: canvas.height - 180,
+
+    // FIXED IMAGE SIZE
+    w: 140,
+
+    h: 170
+};
+
+let bullets = [];
+
+let enemies = [];
+
+let particles = [];
+
+let boss = null;
+
+let score = 0;
+
+let highScore =
+Number(localStorage.getItem(
+"jetHighScore"
+)) || 0;
+
+document.getElementById(
+"hScore"
+).innerText = highScore;
+
+let frameCount = 0;
+
+let running = true;
+
+let lastBossScore = 0;
+
+// ================= PLAYER CONTROL =================
+
+function movePlayer(e){
+
+    if(!running) return;
+
+    let clientX =
+    e.touches ?
+    e.touches[0].clientX :
+    e.clientX;
+
+    let clientY =
+    e.touches ?
+    e.touches[0].clientY :
+    e.clientY;
+
+    player.x = Math.max(
+        70,
+        Math.min(
+            canvas.width - 70,
+            clientX
+        )
+    );
+
+    player.y = Math.max(
+        90,
+        Math.min(
+            canvas.height - 90,
+            clientY
+        )
+    );
+}
+
+canvas.addEventListener(
+    "mousemove",
+    movePlayer
+);
+
+canvas.addEventListener(
+    "touchmove",
+    (e)=>{
+        e.preventDefault();
+        movePlayer(e);
+    },
+    {passive:false}
+);
+
+// ================= PLAYER =================
+
+function drawPlayer(){
+
+    ctx.drawImage(
+
+        jetImg,
+
+        player.x - player.w / 2,
+
+        player.y - player.h / 2,
+
+        player.w,
+
+        player.h
+    );
+}
+
+// ================= SHOOTING =================
+
+function shoot(){
+
+    if(frameCount % 6 === 0){
+
+        if(bullets.length < 180){
+
+            // FIXED BULLET POSITION
+
+            bullets.push({
+                x:player.x - 42,
+                y:player.y - 55
+            });
+
+            bullets.push({
+                x:player.x - 18,
+                y:player.y - 55
+            });
+
+            bullets.push({
+                x:player.x + 18,
+                y:player.y - 55
+            });
+
+            bullets.push({
+                x:player.x + 42,
+                y:player.y - 55
+            });
+        }
+    }
+}
+
+function updateBullets(){
+
+    ctx.fillStyle = "yellow";
+
+    for(let i = bullets.length - 1; i >= 0; i--){
+
+        bullets[i].y -= 25;
+
+        ctx.fillRect(
+            bullets[i].x - 2,
+            bullets[i].y,
+            4,
+            18
+        );
+
+        if(bullets[i].y < -30){
+
+            bullets.splice(i,1);
+        }
+    }
+}
+
+// ================= PARTICLES =================
+
+function createExplosion(x,y){
+
+    for(let i=0;i<12;i++){
+
+        particles.push({
+
+            x:x,
+            y:y,
+
+            dx:(Math.random()-0.5)*7,
+
+            dy:(Math.random()-0.5)*7,
+
+            life:30
+        });
+    }
+}
+
+function updateParticles(){
+
+    ctx.fillStyle = "orange";
+
+    for(let i = particles.length - 1; i >= 0; i--){
+
+        let p = particles[i];
+
+        p.x += p.dx;
+
+        p.y += p.dy;
+
+        p.life--;
+
+        ctx.fillRect(
+            p.x,
+            p.y,
+            4,
+            4
+        );
+
+        if(p.life <= 0){
+
+            particles.splice(i,1);
+        }
+    }
+}
+
+// ================= ENEMIES =================
+
+function spawnEnemies(){
+
+    if(boss) return;
+
+    // HARDER GAME
+
+    let difficulty =
+    Math.floor(score / 400);
+
+    let spawnRate =
+    Math.max(2, 12 - difficulty);
+
+    if(frameCount % spawnRate === 0){
+
+        enemies.push({
+
+            x:Math.random() *
+            (canvas.width - 60) + 30,
+
+            y:-40,
+
+            r:22,
+
+            speed:Math.min(
+                18,
+                5 + (score / 350)
+            )
+        });
+    }
+}
+
+function updateEnemies(){
+
+    ctx.fillStyle = "red";
+
+    for(let i = enemies.length - 1; i >= 0; i--){
+
+        let e = enemies[i];
+
+        e.y += e.speed;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            e.x,
+            e.y,
+            e.r,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        // PLAYER HIT
+
+        if(
+            Math.hypot(
+                e.x - player.x,
+                e.y - player.y
+            ) < 50
+        ){
+            gameOver();
+        }
+
+        // BOTTOM HIT
+
+        if(e.y > canvas.height - 5){
+
+            gameOver();
+        }
+
+        // BULLET HIT
+
+        for(let j = bullets.length - 1; j >= 0; j--){
+
+            if(
+                Math.hypot(
+                    e.x - bullets[j].x,
+                    e.y - bullets[j].y
+                ) < 28
+            ){
+
+                createExplosion(
+                    e.x,
+                    e.y
+                );
+
+                enemies.splice(i,1);
+
+                bullets.splice(j,1);
+
+                score += 10;
+
+                updateHighScore();
+
+                break;
+            }
+        }
+
+        if(e.y > canvas.height + 40){
+
+            enemies.splice(i,1);
+        }
+    }
+}
+
+// ================= BOSS =================
+
+function checkBossSpawn(){
+
+    if(
+        score >= lastBossScore + 1000 &&
+        boss === null
+    ){
+
+        lastBossScore += 1000;
+
+        enemies = [];
+
+        const danger =
+        document.getElementById(
+        "dangerText"
+        );
+
+        danger.style.display = "block";
+
+        setTimeout(()=>{
+
+            danger.style.display = "none";
+
+        },1800);
+
+        boss = {
+
+            x: canvas.width / 2,
+
+            y: 120,
+
+            w: 300,
+
+            h: 300,
+
+            hp: 7000 +
+            (lastBossScore * 2),
+
+            maxHp: 7000 +
+            (lastBossScore * 2),
+
+            dx: 5 +
+            (score / 3000),
+
+            dy: 1.2 +
+            (score / 7000)
+        };
+    }
+}
+
+function updateBoss(){
+
+    if(!boss) return;
+
+    boss.x += boss.dx;
+
+    boss.y += boss.dy;
+
+    if(
+        boss.x < 150 ||
+        boss.x > canvas.width - 150
+    ){
+        boss.dx *= -1;
+    }
+
+    if(
+        boss.y < 70 ||
+        boss.y > canvas.height - 400
+    ){
+        boss.dy *= -1;
+    }
+
+    ctx.drawImage(
+
+        bossImg,
+
+        boss.x - boss.w / 2,
+
+        boss.y - boss.h / 2,
+
+        boss.w,
+
+        boss.h
+    );
+
+    // HP BAR
+
+    ctx.fillStyle = "red";
+
+    ctx.fillRect(
+
+        boss.x - 120,
+
+        boss.y - 190,
+
+        240,
+
+        18
+    );
+
+    ctx.fillStyle = "#00FF00";
+
+    ctx.fillRect(
+
+        boss.x - 120,
+
+        boss.y - 190,
+
+        (boss.hp / boss.maxHp) * 240,
+
+        18
+    );
+
+    // PLAYER HIT
+
+    if(
+
+        player.x + 45 >
+        boss.x - boss.w / 2 &&
+
+        player.x - 45 <
+        boss.x + boss.w / 2 &&
+
+        player.y + 45 >
+        boss.y - boss.h / 2 &&
+
+        player.y - 45 <
+        boss.y + boss.h / 2
+    ){
+        gameOver();
+    }
+
+    // BULLET HIT
+
+    for(let i = bullets.length - 1; i >= 0; i--){
+
+        let b = bullets[i];
+
+        if(
+
+            b.x >
+            boss.x - boss.w / 2 &&
+
+            b.x <
+            boss.x + boss.w / 2 &&
+
+            b.y >
+            boss.y - boss.h / 2 &&
+
+            b.y <
+            boss.y + boss.h / 2
+        ){
+
+            boss.hp -= 20;
+
+            bullets.splice(i,1);
+
+            createExplosion(
+                b.x,
+                b.y
+            );
+
+            if(boss.hp <= 0){
+
+                createExplosion(
+                    boss.x,
+                    boss.y
+                );
+
+                score += 200;
+
+                updateHighScore();
+
+                boss = null;
+
+                break;
+            }
+        }
+    }
+}
+
+// ================= HIGH SCORE =================
+
+function updateHighScore(){
+
+    if(score > highScore){
+
+        highScore = score;
+
+        localStorage.setItem(
+            "jetHighScore",
+            highScore
+        );
+
+        document.getElementById(
+        "hScore"
+        ).innerText = highScore;
+    }
+}
+
+// ================= GAME OVER =================
+
+function gameOver(){
+
+    running = false;
+
+    bgMusic.pause();
+
+    alert(
+
+        "GAME OVER!\n\n" +
+
+        "Score: " + score +
+
+        "\nHigh Score: " + highScore
+    );
+
+    location.reload();
+}
+
+// ================= GAME LOOP =================
+
+function loop(){
+
+    if(!running) return;
+
+    frameCount++;
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    // BOTTOM LINE
+
+    ctx.fillStyle = "red";
+
+    ctx.fillRect(
+        0,
+        canvas.height - 5,
+        canvas.width,
+        5
+    );
+
+    drawPlayer();
+
+    shoot();
+
+    updateBullets();
+
+    spawnEnemies();
+
+    updateEnemies();
+
+    checkBossSpawn();
+
+    updateBoss();
+
+    updateParticles();
+
+    document.getElementById(
+    "score"
+    ).innerText = score;
+
+    requestAnimationFrame(loop);
+}
+
+// ================= ASSET LOADING =================
+
+let assetsLoaded = 0;
+
+function assetReady(){
+
+    assetsLoaded++;
+
+    if(assetsLoaded >= 2){
+
+        loop();
+    }
+}
+
+jetImg.onload = assetReady;
+
+bossImg.onload = assetReady;
+
+jetImg.onerror = assetReady;
+
+bossImg.onerror = assetReady;
+
+</script>
+
+</body>
+</html>
